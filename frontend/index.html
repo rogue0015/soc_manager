@@ -18,6 +18,7 @@
     <nav class="tabs" role="tablist" aria-label="Sections">
       <button class="tab" type="button" role="tab" id="tab-status" aria-controls="panel-status" data-tab="status">Status</button>
       <button class="tab" type="button" role="tab" id="tab-social" aria-controls="panel-social" data-tab="social">Social</button>
+      <button class="tab" type="button" role="tab" id="tab-replies" aria-controls="panel-replies" data-tab="replies">Replies</button>
       <button class="tab" type="button" role="tab" id="tab-media" aria-controls="panel-media" data-tab="media">Media</button>
       <button class="tab" type="button" role="tab" id="tab-ai" aria-controls="panel-ai" data-tab="ai"><span class="tab-long">AI generation</span><span class="tab-short">AI</span></button>
       <button class="tab" type="button" role="tab" id="tab-analytics" aria-controls="panel-analytics" data-tab="analytics">Analytics</button>
@@ -149,6 +150,14 @@
 
     <!-- Analytics: what was published and how it went, with one row of filters -->
     <!-- Media: the library of pictures and videos (js/media.js) -->
+    <section class="panel" id="panel-replies" role="tabpanel" aria-labelledby="tab-replies" hidden>
+      <div class="panel-head">
+        <h1>Replies</h1>
+        <span class="muted small">Comments on your recent posts. Nothing is sent until you press Reply.</span>
+      </div>
+      <div class="replies-list" id="replies-list"></div>
+    </section>
+
     <section class="panel" id="panel-media" role="tabpanel" aria-labelledby="tab-media" hidden>
       <div class="panel-head">
         <h1>Media</h1>

@@ -6,10 +6,13 @@ post, a Publisher subclass. Nothing else in the app needs to change.
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 URL_RE = re.compile(r"https?://\S+")
 
@@ -71,6 +74,16 @@ class VideoFile:
         with open(self.path, "rb") as f:
             f.seek(start)
             return f.read((end if end is not None else self.size) - start)
+
+    def named_copy(self, folder: Path) -> Path:
+        """The file under a name with an extension, for libraries that insist on one
+        (the library stores files by ID). A hard link when possible, so big videos aren't copied."""
+        out = Path(folder) / ("video.mov" if self.mime == "video/quicktime" else "video.mp4")
+        try:
+            os.link(self.path, out)
+        except OSError:
+            shutil.copyfile(self.path, out)
+        return out
 
 
 @dataclass(frozen=True)
@@ -134,6 +147,28 @@ class AccountStatus:
     message: str             # plain-language explanation for the UI
 
 
+@dataclass(frozen=True)
+class Comment:
+    """One comment or reply, for the Replies tab."""
+    id: str
+    author: str                  # "@handle" or a display name
+    text: str                    # plain text
+    at: str | None = None        # ISO time
+    url: str | None = None
+    mine: bool = False           # written by the signed-in account
+    reply_to: str | None = None  # the comment it answers; None = it answers the post
+
+
+@dataclass(frozen=True)
+class Conversation:
+    """One of your posts and the comments on it."""
+    post_id: str
+    text: str
+    url: str | None = None
+    at: str | None = None
+    comments: tuple[Comment, ...] = ()
+
+
 class Publisher(ABC):
     @abstractmethod
     def publish(self, text: str, extras: PostExtras | None = None) -> PublishResult: ...
@@ -153,6 +188,17 @@ class Publisher(ABC):
 
     def edit(self, external_id: str, text: str) -> None:
         raise PublishError("This platform can't edit published posts from the app.")
+
+    reads_comments = False   # conversations() works
+    can_reply = False        # reply() works
+
+    def conversations(self, limit: int = 10) -> list[Conversation]:
+        """Your most recent posts that have comments, newest first. Makes network calls."""
+        raise PublishError("This platform doesn't share comments with the app.")
+
+    def reply(self, post_id: str, comment_id: str, text: str) -> None:
+        """Answer a comment from conversations(). Public, right away."""
+        raise PublishError("This platform can't answer comments from the app.")
 
     stats_off_reason = "This platform doesn't share post statistics with the app."
 
@@ -197,7 +243,8 @@ class PlatformInfo:
     # edit, delete, image, link_card, first_comment, visibility, stats,
     # article (publishes the whole blog post instead of the post text), draft,
     # handoff (its own scheduler can post it: the app opens compose_url), stats_import (analytics file),
-    # video (posts a video from the media library), video_only (every post needs one: YouTube, TikTok)
+    # video (posts a video from the media library), video_only (every post needs one: YouTube, TikTok),
+    # needs_media (every post needs a picture or a video: unofficial Instagram)
     features: tuple[str, ...] = ()
     # Best picture shapes for this platform, best first: (label, width, height). The cropper offers them.
     image_formats: tuple[tuple[str, int, int], ...] = ()

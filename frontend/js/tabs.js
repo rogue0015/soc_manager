@@ -1,10 +1,10 @@
-// Top-level tabs: Status, Social, Media, AI generation, Analytics, Scheduler.
+// Top-level tabs: Status, Social, Replies, Media, AI generation, Analytics, Scheduler.
 // The open tab is kept in the URL hash (#analytics) so reload and links work,
 // and remembered for the next visit. Views register onShow() to load lazily.
 
 import { prefs } from './util.js';
 
-const TABS = ['status', 'social', 'media', 'ai', 'analytics', 'scheduler'];
+const TABS = ['status', 'social', 'replies', 'media', 'ai', 'analytics', 'scheduler'];
 const DEFAULT_TAB = 'status';
 const handlers = new Map(TABS.map((t) => [t, []]));
 let current = null;
@@ -28,6 +28,7 @@ export function showTab(name, { focus = false } = {}) {
     tabButton(t).tabIndex = selected ? 0 : -1; // roving tabindex: Tab enters the list once
     panel(t).hidden = !selected;
   }
+  tabButton(name).scrollIntoView({ block: 'nearest', inline: 'nearest' }); // the bar scrolls on a phone
   if (focus) tabButton(name).focus();
   if (current === name) return;
   current = name;

@@ -15,6 +15,7 @@ credit the original. See docs/decisions/0007-devto-articles.md.
 
 from __future__ import annotations
 
+import html
 import re
 import time
 from collections.abc import Callable
@@ -23,7 +24,7 @@ from typing import Any
 import requests
 
 from .base import (
-    AccountProfile, AccountStatus, Connector, Credential, PostExtras, PublishError, PublishResult, Publisher,
+    AccountProfile, AccountStatus, Comment, Connector, Conversation, Credential, PostExtras, PublishError, PublishResult, Publisher,
 )
 
 API = "https://dev.to/api"
@@ -61,6 +62,12 @@ def escape_liquid(markdown: str) -> str:
     if "{{" in markdown or "{%" in markdown:
         return "{% raw %}\n" + markdown + "\n{% endraw %}"
     return markdown
+
+
+def _plain(body_html: str) -> str:
+    """A comment's HTML as plain text."""
+    text = re.sub(r"(?i)<br\s*/?>|</p>|</li>|</h\d>|</pre>|</blockquote>", "\n", body_html)
+    return re.sub(r"\n{3,}", "\n\n", html.unescape(re.sub(r"<[^>]+>", "", text))).strip()
 
 
 def _same_url(a: str | None, b: str | None) -> bool:
@@ -173,6 +180,31 @@ class DevtoPublisher(Publisher):
         published = sum(1 for a in self._my_articles() if a.get("published"))
         return AccountProfile(name=u.get("name") or username, handle=f"@{username}", url=f"https://dev.to/{username}",
                               avatar=u.get("profile_image"), posts=published, bio=u.get("summary") or "")
+
+    reads_comments = True   # its API has no way to answer them
+
+    def conversations(self, limit: int = 10) -> list[Conversation]:
+        out = []
+        for a in [a for a in self._my_articles(fresh=True) if a.get("published") and a.get("comments_count")][:limit]:
+            resp = self._call("get", "/comments", params={"a_id": a["id"]})
+            if not resp.ok:
+                raise PublishError(_explain(resp))
+            comments = tuple(self._tree(resp.json(), (a.get("user") or {}).get("username"), None))
+            if comments:
+                out.append(Conversation(post_id=str(a["id"]), text=a.get("title", ""), url=a.get("url"),
+                                        at=a.get("published_at"), comments=comments))
+        return out
+
+    def _tree(self, comments: list[dict[str, Any]], me: str | None, parent: str | None) -> list[Comment]:
+        out: list[Comment] = []
+        for c in comments:
+            who = (c.get("user") or {}).get("username")
+            if who:   # deleted comments have no user
+                out.append(Comment(id=c["id_code"], author=f"@{who}", text=_plain(c.get("body_html") or ""),
+                                   at=c.get("created_at"), url=f"https://dev.to/{who}/comment/{c['id_code']}",
+                                   mine=who == me, reply_to=parent))
+            out += self._tree(c.get("children") or [], me, c["id_code"])
+        return out
 
     def stats_enabled(self) -> bool:
         return True

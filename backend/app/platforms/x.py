@@ -1,8 +1,8 @@
 """X (Twitter) adapter.
 
 Posts as the account that owns X_ACCESS_TOKEN using OAuth 1.0a user
-context, via POST /2/tweets. Reading is not used: the current access
-level blocks most read endpoints (see README "X API access").
+context, via POST /2/tweets. Replies to you are read from your mentions, only
+when the Replies tab asks: X may charge for reads (see README "X API access").
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import requests
 from requests_oauthlib import OAuth1
 
 from .base import (
-    AccountProfile, AccountStatus, Connector, Credential, PostExtras, PublishError, PublishResult, Publisher,
+    AccountProfile, AccountStatus, Comment, Connector, Conversation, Credential, PostExtras, PublishError, PublishResult, Publisher,
 )
 
 API = "https://api.x.com"
@@ -57,14 +57,57 @@ class XPublisher(Publisher):
 
     def publish(self, text: str, extras: PostExtras | None = None) -> PublishResult:
         # Text only for now: images on X need its media upload API (planned).
+        tweet_id = self._send({"text": text})
+        return PublishResult(external_id=tweet_id, external_url=f"https://x.com/i/web/status/{tweet_id}")
+
+    def _send(self, payload: dict) -> str:
         try:
-            resp = requests.post(f"{API}/2/tweets", json={"text": text}, auth=self._auth, timeout=TIMEOUT)
+            resp = requests.post(f"{API}/2/tweets", json=payload, auth=self._auth, timeout=TIMEOUT)
         except requests.RequestException as exc:
             raise PublishError(f"Network error talking to X: {exc}") from exc
         if resp.status_code != 201:
             raise PublishError(_explain(resp))
-        tweet_id = resp.json()["data"]["id"]
-        return PublishResult(external_id=tweet_id, external_url=f"https://x.com/i/web/status/{tweet_id}")
+        return resp.json()["data"]["id"]
+
+    reads_comments = True
+    can_reply = True
+
+    def _read(self, path: str, **params: str) -> dict:
+        try:
+            resp = requests.get(f"{API}/2/{path}", params=params, auth=self._auth, timeout=TIMEOUT)
+        except requests.RequestException as exc:
+            raise PublishError(f"Network error talking to X: {exc}") from exc
+        if not resp.ok:
+            if "attached to a Project" in resp.text:
+                raise PublishError("X blocks this until the developer app is attached to a Project. "
+                                   "Fix it at developer.x.com → Projects & Apps.")
+            raise PublishError(_explain(resp))
+        return resp.json()
+
+    def conversations(self, limit: int = 10) -> list[Conversation]:
+        """Recent replies to you, grouped by the conversation they're in."""
+        me = self._read("users/me")["data"]["id"]
+        body = self._read(f"users/{me}/mentions", max_results="50", expansions="author_id,referenced_tweets.id",
+                          **{"tweet.fields": "author_id,conversation_id,created_at,in_reply_to_user_id,referenced_tweets",
+                             "user.fields": "username"})
+        names = {u["id"]: u["username"] for u in body.get("includes", {}).get("users", [])}
+        known = {t["id"]: t for t in body.get("includes", {}).get("tweets", [])}
+        grouped: dict[str, list[Comment]] = {}
+        for t in body.get("data") or []:
+            if t.get("in_reply_to_user_id") != me:
+                continue   # a mention, not a reply to you
+            root = t["conversation_id"]
+            parent = next((r["id"] for r in t.get("referenced_tweets", []) if r["type"] == "replied_to"), None)
+            grouped.setdefault(root, []).append(Comment(
+                id=t["id"], author=f"@{names.get(t['author_id'], '?')}", text=t["text"], at=t.get("created_at"),
+                url=f"https://x.com/i/web/status/{t['id']}", mine=t["author_id"] == me,
+                reply_to=parent if parent != root else None))
+        return [Conversation(post_id=root, text=known.get(root, {}).get("text", ""), at=known.get(root, {}).get("created_at"),
+                             url=f"https://x.com/i/web/status/{root}", comments=tuple(reversed(comments)))
+                for root, comments in list(grouped.items())[:limit]]
+
+    def reply(self, post_id: str, comment_id: str, text: str) -> None:
+        self._send({"text": text, "reply": {"in_reply_to_tweet_id": comment_id}})
 
     def profile(self) -> AccountProfile:
         """Name, handle, picture and counts from v1.1 verify_credentials (open on the current access level)."""

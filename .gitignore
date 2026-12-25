@@ -1,5 +1,6 @@
 # --- Secrets: never commit ------------------------------------------------
 env
+local.env
 .env
 .env.*
 !.env.example
@@ -16,6 +17,9 @@ test_credentials/README.md
 data/
 *.db
 *.db-journal
+
+# --- Node (optional X worker) ---------------------------------------------
+node_modules/
 
 # --- Python ---------------------------------------------------------------
 .venv/

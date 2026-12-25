@@ -22,7 +22,7 @@ import requests
 
 from ..mediainfo import image_size
 from .base import (
-    AccountProfile, AccountStatus, Connector, Credential, PostExtras, PublishError, PublishResult, Publisher,
+    AccountProfile, AccountStatus, Comment, Connector, Conversation, Credential, PostExtras, PublishError, PublishResult, Publisher,
     VideoFile,
 )
 
@@ -87,6 +87,10 @@ def _explain(resp: requests.Response) -> str:
     if resp.status_code == 429:
         return "Bluesky is limiting how fast the app can post. Wait a few minutes, then press Retry failed."
     return f"Bluesky answered HTTP {resp.status_code}: {detail}"
+
+
+def _web_url(post: dict[str, Any]) -> str:
+    return f"https://bsky.app/profile/{post['author']['handle']}/post/{post['uri'].rsplit('/', 1)[1]}"
 
 
 class BlueskyPublisher(Publisher):
@@ -240,6 +244,55 @@ class BlueskyPublisher(Publisher):
                               url=f"https://bsky.app/profile/{handle}", avatar=p.get("avatar"),
                               followers=p.get("followersCount"), following=p.get("followsCount"),
                               posts=p.get("postsCount"), bio=p.get("description") or "")
+
+    reads_comments = True
+    can_reply = True
+
+    def _public(self, name: str, **params: Any) -> dict[str, Any]:
+        resp = self._call("get", f"{PUBLIC}/xrpc/{name}", params=params)
+        if not resp.ok:
+            raise PublishError(_explain(resp))
+        return resp.json()
+
+    def conversations(self, limit: int = 10) -> list[Conversation]:
+        """Read without signing in. One request for your posts, one more for each that has replies."""
+        feed = self._public("app.bsky.feed.getAuthorFeed", actor=self._handle, filter="posts_no_replies", limit=50)
+        mine = [i["post"] for i in feed.get("feed", []) if not i.get("reason") and i["post"].get("replyCount")]
+        out = []
+        for post in mine[:limit]:
+            thread = self._public("app.bsky.feed.getPostThread", uri=post["uri"], depth=6, parentHeight=0)["thread"]
+            comments = tuple(self._answers(thread, post["author"]["did"], None))
+            if comments:
+                out.append(Conversation(post_id=post["uri"], text=post["record"].get("text", ""),
+                                        url=_web_url(post), at=post["record"].get("createdAt"), comments=comments))
+        return out
+
+    def _answers(self, thread: dict[str, Any], me: str, parent: str | None) -> list[Comment]:
+        """Every reply below a post, each followed by its own replies. Deleted and blocked ones have no `post`."""
+        out: list[Comment] = []
+        replies = [r for r in thread.get("replies") or [] if r.get("post")]
+        for r in sorted(replies, key=lambda r: r["post"]["record"].get("createdAt", "")):
+            p = r["post"]
+            out.append(Comment(id=p["uri"], author=f"@{p['author']['handle']}", text=p["record"].get("text", ""),
+                               at=p["record"].get("createdAt"), url=_web_url(p), mine=p["author"]["did"] == me,
+                               reply_to=parent))
+            out += self._answers(r, me, p["uri"])
+        return out
+
+    def reply(self, post_id: str, comment_id: str, text: str) -> None:
+        # A reply names the post that started the thread and the one it answers, with their current versions.
+        found = {p["uri"]: {"uri": p["uri"], "cid": p["cid"]}
+                 for p in self._public("app.bsky.feed.getPosts", uris=[post_id, comment_id]).get("posts", [])}
+        if post_id not in found or comment_id not in found:
+            raise PublishError("That comment isn't on Bluesky any more.")
+        record: dict[str, Any] = {"$type": POST, "text": text,
+                                  "reply": {"root": found[post_id], "parent": found[comment_id]},
+                                  "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}
+        if links := facets(text):
+            record["facets"] = links
+        session = self._session()
+        self._xrpc(session, "com.atproto.repo.createRecord",
+                   json={"repo": session["did"], "collection": POST, "record": record})
 
     def stats_enabled(self) -> bool:
         return True

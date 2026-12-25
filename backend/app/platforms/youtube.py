@@ -25,7 +25,7 @@ import requests
 
 from ..timeutil import now_utc, to_utc_iso
 from .base import (
-    AccountProfile, AccountStatus, Connector, Credential, PostExtras, PublishError, PublishResult, Publisher,
+    AccountProfile, AccountStatus, Comment, Connector, Conversation, Credential, PostExtras, PublishError, PublishResult, Publisher,
     SignInError,
 )
 
@@ -33,7 +33,9 @@ AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
 API = "https://www.googleapis.com/youtube/v3"
 UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos"
-SCOPES = ("https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly")
+# force-ssl is the scope Google asks for to read and answer comments.
+SCOPES = ("https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.readonly",
+          "https://www.googleapis.com/auth/youtube.force-ssl")
 TIMEOUT = 30
 UPLOAD_TIMEOUT = 60 * 30
 TITLE_LIMIT = 100
@@ -68,6 +70,8 @@ def _explain(resp: requests.Response) -> str:
             detail = "YouTube's daily upload quota for this project is used up. Try again tomorrow."
         elif "uploadLimitExceeded" in reasons:
             detail = "Your channel has reached YouTube's upload limit for today."
+        elif "insufficientPermissions" in reasons:
+            detail = "This YouTube sign-in doesn't cover comments. Sign in with YouTube again on the Status tab."
         return f"HTTP {resp.status_code}: {detail}"
     return f"HTTP {resp.status_code}: {(isinstance(body, dict) and (body.get('error_description') or err)) or body}"
 
@@ -206,6 +210,48 @@ class YouTubePublisher(Publisher):
             followers=None if stats.get("hiddenSubscriberCount") else _int(stats.get("subscriberCount")),
             posts=_int(stats.get("videoCount")), bio=snip.get("description", "")[:300],
         )
+
+    reads_comments = True
+    can_reply = True
+
+    def _items(self, path: str) -> list[dict[str, Any]]:
+        resp = self._call("get", f"{API}/{path}", headers=self._auth())
+        if not resp.ok:
+            raise PublishError(_explain(resp))
+        return resp.json().get("items") or []
+
+    def conversations(self, limit: int = 10) -> list[Conversation]:
+        """The newest comment threads on the channel's videos, grouped by video."""
+        channel = self._channel()["id"]
+        threads = self._items("commentThreads?part=snippet,replies&order=time&maxResults=50&textFormat=plainText"
+                              f"&allThreadsRelatedToChannelId={quote(channel)}")
+        by_video: dict[str, list[Comment]] = {}
+        for thread in threads:
+            vid = thread["snippet"].get("videoId")
+            if not vid:
+                continue
+            top = thread["snippet"]["topLevelComment"]
+            answers = (thread.get("replies") or {}).get("comments") or []
+            for c in [top, *sorted(answers, key=lambda a: a["snippet"].get("publishedAt", ""))]:
+                s = c["snippet"]
+                by_video.setdefault(vid, []).append(Comment(
+                    id=c["id"], author=s.get("authorDisplayName") or "Someone", text=s.get("textDisplay", ""),
+                    at=s.get("publishedAt"), url=f"https://www.youtube.com/watch?v={vid}&lc={c['id']}",
+                    mine=(s.get("authorChannelId") or {}).get("value") == channel,
+                    reply_to=None if c is top else top["id"]))
+        videos = list(by_video)[:limit]
+        if not videos:
+            return []
+        about = {v["id"]: v["snippet"] for v in self._items(f"videos?part=snippet&id={quote(','.join(videos))}")}
+        return [Conversation(post_id=vid, text=about.get(vid, {}).get("title", ""), url=f"https://youtu.be/{vid}",
+                             at=about.get(vid, {}).get("publishedAt"), comments=tuple(by_video[vid])) for vid in videos]
+
+    def reply(self, post_id: str, comment_id: str, text: str) -> None:
+        parent = comment_id.split(".", 1)[0]   # answers hang under the top comment; their IDs are "top.answer"
+        resp = self._call("post", f"{API}/comments?part=snippet", headers=self._auth(),
+                          json={"snippet": {"parentId": parent, "textOriginal": text}})
+        if not resp.ok:
+            raise PublishError(_explain(resp))
 
     def stats_enabled(self) -> bool:
         return True

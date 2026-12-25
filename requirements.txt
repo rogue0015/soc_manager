@@ -5,3 +5,6 @@
 # Development / tests
 pytest==9.2.0
 httpx==0.28.1
+
+# Windows has no system timezone database, which zoneinfo needs
+tzdata==2026.6; sys_platform == "win32"

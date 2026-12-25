@@ -201,6 +201,8 @@ class PostService:
             info = PLATFORMS[pid]
             if "video_only" in info.features and out.get(pid, {}).get("attachment") != "video":
                 raise InvalidInput(f"{info.name} only posts videos. Attach a video, or untick {info.name}.")
+            if "needs_media" in info.features and out.get(pid, {}).get("attachment") not in ("image", "video"):
+                raise InvalidInput(f"{info.name} needs a picture or a video. Attach one, or untick {info.name}.")
         return out
 
     def _prepare(self, body: str, scheduled_at: datetime, platforms: list[str],

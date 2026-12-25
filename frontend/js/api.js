@@ -111,6 +111,11 @@ export const api = {
   reportUrl: (params) => `/api/reports/posts?${new URLSearchParams(Object.entries(
     { ...params, utc_offset: -new Date().getTimezoneOffset() }).filter(([, v]) => v !== '' && v != null))}`,
 
+  /** Replies tab: which platforms share comments, their conversations, and answering one (public, ask first). */
+  replySources: () => request('GET', '/api/replies'),
+  replies: (platform, refresh = false) => request('GET', `/api/replies/${platform}${refresh ? '?refresh=true' : ''}`),
+  sendReply: (platform, reply) => request('POST', `/api/replies/${platform}`, reply),
+
   connectors: () => request('GET', '/api/connectors'),
   system: () => request('GET', '/api/system'),
   activity: (limit = 20) => request('GET', `/api/activity?limit=${limit}`),

@@ -9,6 +9,7 @@ import { initConnections } from './connections.js';
 import { initHandoff } from './handoff.js';
 import { initMedia } from './media.js';
 import { initPostImport } from './post-import.js';
+import { initReplies } from './replies.js';
 import { initSocial } from './social.js';
 import { loadPlatforms, refreshPosts, setMonth, state, subscribe } from './state.js';
 import { initStatus } from './status.js';
@@ -48,6 +49,7 @@ async function start() {
   initStatus();
   initHandoff();
   initSocial();
+  initReplies();
   initMedia(openComposer);
   initPostImport();
   initAI();

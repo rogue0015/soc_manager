@@ -15,12 +15,13 @@ with Python.
 
 ## Project status
 
-_Last updated: 2026-11-09_
+_Last updated: 2026-12-25_
 
 | Area | Status | Notes |
 |---|---|---|
 | Tabs: Status · Social · Analytics · Scheduler | ✅ Done | Links work (`#status`, `#social`, `#analytics`, `#scheduler`); the last tab is remembered. |
 | Social tab | ✅ Done | Sidebar of your signed-in accounts (picture, handle); for each: a profile card with followers / following / posts where shared, coming up, stats and best posts, past posts, import / refresh stats, reports. |
+| Replies tab | ✅ Done | Comments on your recent posts from YouTube, X, Bluesky, dev.to and unofficial Instagram, with a reply box (dev.to is read-only). LinkedIn and TikTok get a link instead. X waits on the Project blocker below. |
 | AI generation | ✅ Done | Gemini 3.1 Flash-Lite writes a draft per platform from an idea or a blog post (+ optional event recap) in a persona's style; review, then open in the post window. Personas, history, rate limits ([AI generation](#ai-generation)). |
 | Post now | ✅ Done | **Post now** in the post window sends to the ticked platforms straight away (asks first) and shows each platform's result. |
 | LinkedIn's own scheduler | ✅ Done (one step in LinkedIn) | *Who posts it: LinkedIn's scheduler*: the app copies the text and opens LinkedIn, you set the time there; it goes out even with this computer off. LinkedIn's API can't schedule posts itself. |
@@ -54,6 +55,7 @@ _Last updated: 2026-11-09_
 | YouTube (Shorts and videos) | ✅ Built, needs sign-in | Sign in with Google from the Status tab ([setup](#youtube-setup)). Uploads stay **private** until Google audits the project. |
 | TikTok | ✅ Built, needs sign-in | Sign in from the Status tab ([setup](#tiktok-setup)). Posts are private until TikTok audits the app; needs an https redirect. |
 | Instagram Reels | ⚠️ Built, inactive | Needs Meta's review and an https redirect URL ([setup](#instagram-setup)). Photos not supported (Instagram fetches them from a public URL). |
+| Unofficial Instagram, TikTok and X | ✅ Built, off by default | Opt-in, with browser cookies; can get the account banned ([Unofficial connections](#unofficial-connections)). |
 | Video trimming / reshaping | ✖ Not planned | Declined: it would add ffmpeg to the image. |
 | Always-on hosting | 🚧 Partly | In Docker, posts go out whenever this machine and Docker are on. Remote hosting is planned. |
 
@@ -404,6 +406,9 @@ Interactive docs (try requests from the browser): **`/docs`** (Swagger) and
 | GET | `/api/stats` | Per platform: are automatic stats on, and if not why | 200 |
 | POST | `/api/stats/refresh` | Fetch stats for live posts (only when automatic stats are on) | 200 `{updated, problems}` |
 | POST | `/api/stats/import` | Import LinkedIn's analytics export (raw body, .xlsx/.csv); unmatched rows become imported past posts | 200 `{rows, matched, added, skipped, unmatched, message}` |
+| GET | `/api/replies` | Connected platforms: can comments be read / answered here, or where to read them (no platform calls) | 200 |
+| GET | `/api/replies/{platform}?refresh=` | Your recent posts that have comments; asks the platform, kept 5 min | 200 `Conversation[]` |
+| POST | `/api/replies/{platform}` | ⚠️ Answer a comment **publicly, right now** `{post_id, comment_id, text}` | 204 |
 | GET | `/api/connectors` | Setup state of every platform: key names only, never values (no platform calls) | 200 `Connector[]` |
 | GET | `/api/connect/{id}` | Browser: start “Sign in with …” (redirects to the platform) | 303 |
 | GET | `/api/connect/{id}/callback` | Browser: the platform returns here; saves the token, back to `/#status` | 303 |
@@ -688,6 +693,10 @@ an image. Keep it at mode 660: the backend joins its group to write it.
 | `TIKTOK_REFRESH_TOKEN`, `TIKTOK_REFRESH_EXPIRES_AT`, `TIKTOK_OPEN_ID` | Written by the sign-in, and again on every refresh (TikTok replaces the token) |
 | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | Instagram app (Instagram API with Instagram Login) |
 | `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_USER_ID`, `INSTAGRAM_TOKEN_EXPIRES_AT` | Written by the sign-in (60 days) |
+| `INSTAGRAM_UNOFFICIAL`, `INSTAGRAM_SESSION_ID` | Optional. `on` + session cookie: [Unofficial connections](#unofficial-connections) |
+| `INSTAGRAM_DEVICE` | Written by the unofficial Instagram connection |
+| `TIKTOK_UNOFFICIAL`, `TIKTOK_SESSION_ID` | Optional. `on` + session cookie: [Unofficial connections](#unofficial-connections) |
+| `X_UNOFFICIAL`, `X_COOKIE_AUTH_TOKEN`, `X_COOKIE_CT0`, `X_COOKIE_TWID` | Optional. `on` + cookies: [Unofficial connections](#unofficial-connections). `X_COOKIE_CT0` is updated when X replaces it |
 | `LINKEDIN_SCOPES` | Optional. Permissions to ask for at sign-in (default `openid profile w_member_social`); add `r_member_postAnalytics` only once LinkedIn approved it |
 | `LINKEDIN_GRANTED_SCOPES` | Written by the sign-in: what LinkedIn granted. Automatic stats turn on when it includes `r_member_postAnalytics` |
 
@@ -738,6 +747,8 @@ As of 2026-11-07:
   the dot turns green.
 - The current access level can **publish** but can't **read** much back
   (no timelines, mentions or analytics).
+- The **Replies** tab reads your mentions, only when you open or refresh it. Reads may cost extra
+  or need a higher access level; the tab shows X's own message if so.
 - X uses pay-per-use pricing (reported ~$0.015 per post, more with links).
   Check your balance in the developer portal.
 
@@ -832,6 +843,8 @@ in the post dialog ([ADR 0011](docs/decisions/0011-media-video-cropper.md)).
 3. Put the client ID and secret in `env` as `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET`, restart the backend.
 4. **Status** tab → YouTube card → **Sign in with YouTube** → allow.
 
+Signed in before the Replies tab existed? Sign in again: reading and answering comments needs one more permission.
+
 Good to know: until Google **audits** the project, every upload is **private** (make it public in
 YouTube Studio). While the consent screen is in *Testing*, Google ends the sign-in after **7 days**;
 publish the consent screen to avoid that. A vertical video of up to 3 minutes becomes a **Short**.
@@ -855,6 +868,28 @@ the **Instagram API with Instagram Login** use case (its Instagram app ID and se
 `INSTAGRAM_APP_ID` / `INSTAGRAM_APP_SECRET`), Meta's **review** of `instagram_business_content_publish`,
 and an **https** redirect URL (`<address>/api/connect/instagram/callback`). Then **Sign in with Instagram**.
 Only **Reels** are posted: Instagram fetches photos from a public web address, which this app doesn't have.
+
+## Unofficial connections
+
+Optional, for Instagram, TikTok and X. They sign in as you with browser cookies instead of the official
+APIs. **This breaks the platforms' terms, and the account can be locked or banned: use a spare one.**
+
+1. `pip install -r requirements-unofficial.txt` into the project's environment. TikTok also needs Google Chrome.
+   X needs Node.js 22.21 or newer instead: `npm ci --ignore-scripts --prefix backend/app/platforms/x_worker`.
+2. Sign in to the platform in your browser. Open the developer tools (F12) → **Application** → **Cookies** →
+   the site → copy the value of **sessionid** (on X: **auth_token**, **ct0** and **twid**). They work like a password: never share them.
+3. In the env file set `INSTAGRAM_UNOFFICIAL=on` and `INSTAGRAM_SESSION_ID=…`, and / or
+   `TIKTOK_UNOFFICIAL=on` and `TIKTOK_SESSION_ID=…`, and / or `X_UNOFFICIAL=on` and the three `X_COOKIE_…` values,
+   then restart the app.
+
+| | Post | Read comments | Reply |
+|---|---|---|---|
+| Instagram | Pictures, Reels | Yes | Yes |
+| TikTok | Videos (a Chrome window opens; leave it alone) | No | No |
+| X | Text, pictures (280 characters, links counted in full) | Yes | Yes |
+
+Signing out in that browser ends the session, so copy a new cookie if the connection stops working. Not
+available in Docker. Decision records: [0015](docs/decisions/0015-replies-and-unofficial-adapters.md), [0016](docs/decisions/0016-unofficial-x.md).
 
 ## AI generation
 
@@ -900,6 +935,14 @@ Decision record: [0012](docs/decisions/0012-ai-generation.md).
 - Secrets live only in `env`. Never commit them, log them or return them from the API.
 
 ## Changelog
+
+### 2026-12-25: Replies tab, optional unofficial Instagram and TikTok
+- New **Replies** tab: read comments on your recent posts and answer them (YouTube, X, Bluesky; dev.to is read-only).
+- YouTube sign-in also asks for permission to read and answer comments.
+- Opt-in unofficial connections for Instagram and TikTok ([Unofficial connections](#unofficial-connections)).
+- Opt-in unofficial connection for X, through a small Node worker.
+- `tzdata` is installed on Windows, where scheduled-post imports failed without it.
+- Removed the Render deployment files.
 
 ### 2026-11-09: Post details and scheduled-post CSV import
 - Calendar entries open a compact details dialog with labelled icon actions for editing and removing.

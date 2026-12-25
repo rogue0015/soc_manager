@@ -1,0 +1,9 @@
+{
+  "name": "social-manager-x-worker",
+  "description": "Optional: unofficial X connection (X_UNOFFICIAL=on). Install: npm ci --ignore-scripts",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "rettiwt-api": "7.2.1"
+  }
+}

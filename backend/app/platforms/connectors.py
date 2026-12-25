@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from . import bluesky, devto, instagram, linkedin, tiktok, x, youtube
+from . import bluesky, devto, instagram, linkedin, tiktok, unofficial, x, youtube
 from .base import Connector, PlatformInfo, Publisher
 
 META_APPS = "https://developers.facebook.com/apps"
@@ -63,6 +63,8 @@ def connector_status(platform: PlatformInfo, secrets: dict[str, str], connected:
                      now: datetime, redirect_uri: str | None = None) -> dict[str, Any]:
     """One card: state, setup checklist (key names + whether set) and the next step in plain words."""
     c = CONNECTORS[platform.id]
+    if unofficial.enabled(platform.id, secrets):
+        c, redirect_uri = unofficial.CONNECTORS[platform.id], None   # a cookie, not a browser sign-in
     expires_at = _expiry(c, secrets)
     expired = bool(expires_at and expires_at <= now)
     checklist = [{"label": cred.label, "key": cred.key, "done": bool(secrets.get(cred.key))}

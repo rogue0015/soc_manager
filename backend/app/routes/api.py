@@ -16,7 +16,7 @@ from pydantic import AwareDatetime
 
 from ..platforms import PLATFORMS
 from ..platforms.connectors import connector_report
-from ..schemas import BlogPlanIn, LiveEditIn, PostIn, TestPostIn
+from ..schemas import BlogPlanIn, LiveEditIn, PostIn, ReplyIn, TestPostIn
 from ..services.errors import InvalidInput, NotFound
 from ..timeutil import now_utc
 
@@ -212,6 +212,26 @@ def edit_live_post(post_id: int, platform: str, data: LiveEditIn, request: Reque
 def delete_live_post(post_id: int, platform: str, request: Request):
     """Delete the post on the platform itself. Can't be undone; the planner keeps its record."""
     return request.app.state.live.delete(post_id, platform)
+
+
+# ---- replies ----------------------------------------------------------------
+
+@router.get("/replies")
+def reply_sources(request: Request):
+    """Connected platforms, and whether their comments can be read and answered here. No platform calls."""
+    return request.app.state.replies.sources()
+
+
+@router.get("/replies/{platform}")
+def read_replies(platform: str, request: Request, refresh: bool = False):
+    """Your recent posts that have comments. Asks the platform (kept for 5 minutes)."""
+    return request.app.state.replies.conversations(platform, refresh)
+
+
+@router.post("/replies/{platform}", status_code=204)
+def send_reply(platform: str, data: ReplyIn, request: Request):
+    """Answer a comment as yourself. Public, right away."""
+    request.app.state.replies.reply(platform, data.post_id, data.comment_id, data.text)
 
 
 # ---- images ------------------------------------------------------------------

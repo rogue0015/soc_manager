@@ -42,6 +42,12 @@ class LiveEditIn(BaseModel):
     text: str = Field(min_length=1, max_length=70000)
 
 
+class ReplyIn(BaseModel):
+    post_id: str = Field(min_length=1, max_length=500)
+    comment_id: str = Field(min_length=1, max_length=500)
+    text: str = Field(min_length=1, max_length=10000)
+
+
 class BlogPlanIn(BaseModel):
     urls: list[str] = Field(min_length=1)
     start: AwareDatetime

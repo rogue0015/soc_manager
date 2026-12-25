@@ -1,0 +1,8 @@
+# Optional: unofficial platform libraries (Instagram, TikTok).
+# They sign in as you instead of using the platforms' official APIs, which can break the
+# platforms' terms and get an account locked or banned. Each one stays off until it is
+# switched on in the env file (INSTAGRAM_UNOFFICIAL=on, TIKTOK_UNOFFICIAL=on).
+#   .venv/Scripts/python -m pip install -r requirements-unofficial.txt
+instagrapi==3.2.26
+imageio-ffmpeg==0.6.0      # takes the cover picture for Reels
+tiktok-uploader==1.2.0     # drives the Google Chrome installed on this computer

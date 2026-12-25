@@ -6,9 +6,11 @@ be planned for those platforms; they fail with a clear message when due.
 
 from __future__ import annotations
 
-from . import instagram, linkedin, tiktok, youtube
+from dataclasses import replace
+
+from . import instagram, linkedin, tiktok, unofficial, youtube
 from .base import (
-    METRICS, AccountProfile, AccountStatus, Article, ImageFile, LinkCard, PlatformInfo, PostExtras, PublishError,
+    METRICS, AccountProfile, AccountStatus, Article, Comment, Conversation, ImageFile, LinkCard, PlatformInfo, PostExtras, PublishError,
     PublishResult, Publisher, SignInError, VideoFile,
 )
 from .bluesky import BlueskyPublisher
@@ -66,10 +68,21 @@ ADAPTERS: dict[str, type[Publisher]] = {
 SIGN_IN = {"linkedin": linkedin, "youtube": youtube, "tiktok": tiktok, "instagram": instagram}
 
 
+_OFFICIAL = dict(PLATFORMS)
+
+
+def set_features(secrets: dict[str, str]) -> None:
+    """Match what each platform can do to the adapter in use (official or unofficial). Run at start."""
+    for pid, features in unofficial.FEATURES.items():
+        info = _OFFICIAL[pid]
+        PLATFORMS[pid] = replace(info, features=features) if unofficial.enabled(pid, secrets) else info
+
+
 def build_publisher(platform: str, secrets: dict[str, str]) -> Publisher | None:
     """The adapter for one platform, or None while its credentials are missing."""
+    adapter = unofficial.ADAPTERS[platform] if unofficial.enabled(platform, secrets) else ADAPTERS[platform]
     try:
-        return ADAPTERS[platform](secrets)
+        return adapter(secrets)
     except ValueError:
         return None
 
@@ -80,6 +93,6 @@ def build_publishers(secrets: dict[str, str]) -> dict[str, Publisher]:
 
 
 __all__ = [
-    "PLATFORMS", "SIGN_IN", "build_publisher", "build_publishers", "AccountProfile", "AccountStatus", "PlatformInfo",
+    "PLATFORMS", "SIGN_IN", "build_publisher", "build_publishers", "set_features", "Comment", "Conversation", "AccountProfile", "AccountStatus", "PlatformInfo",
     "PublishError", "PublishResult", "Publisher", "SignInError", "VideoFile", "PostExtras", "ImageFile", "LinkCard", "Article", "METRICS",
 ]

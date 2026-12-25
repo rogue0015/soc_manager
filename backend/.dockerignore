@@ -7,4 +7,7 @@ Dockerfile
 env
 .env
 .env.*
+
+# Optional unofficial X library: not part of the image.
+**/node_modules
 *.db

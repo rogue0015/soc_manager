@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import Settings, set_env_values
 from .db import Database
-from .platforms import Publisher, build_publishers
+from .platforms import Publisher, build_publishers, set_features
 from .platforms.base import set_token_saver
 from .routes.ai import router as ai_router
 from .routes.api import router
@@ -39,6 +39,7 @@ from .services.monitor import MonitorService
 from .services.posts import PostService
 from .services.post_import import ScheduledPostImport
 from .services.profiles import ProfileService
+from .services.replies import ReplyService
 from .services.reports import ReportService
 from .services.scheduler import SchedulerState, run_scheduler
 from .services.signin import SignInService
@@ -59,6 +60,7 @@ def create_app(settings: Settings | None = None, publishers: dict[str, Publisher
     posts = PostService(db, activity, image_exists=media.exists)
     articles = ArticleReader(db)
     attachments = Attachments(db, media, articles=articles)
+    set_features(settings.secrets)
     publishers = build_publishers(settings.secrets) if publishers is None else publishers
 
     def save_tokens(values: dict[str, str]) -> None:
@@ -99,6 +101,7 @@ def create_app(settings: Settings | None = None, publishers: dict[str, Publisher
     app.state.analytics = AnalyticsService(db)
     app.state.social = SocialService(db, app.state.analytics)
     app.state.profiles = ProfileService(publishers)
+    app.state.replies = ReplyService(publishers, activity)
     app.state.reports = ReportService(app.state.analytics)
     app.state.monitor = MonitorService(db, settings, scheduler, publishers, started_at=now_utc())
     app.state.signin = SignInService(settings, publishers, activity)

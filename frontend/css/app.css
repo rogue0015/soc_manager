@@ -547,6 +547,21 @@ a.target-badge:hover { background: var(--surface-2); }
 .panel-head .social-title { margin-right: 0; display: flex; align-items: center; gap: 8px; }
 .social-title .swatch { width: 14px; height: 14px; }
 .push-right { margin-left: auto; }
+
+/* Replies tab */
+.replies-list { display: flex; flex-direction: column; gap: var(--gap); }
+.replies-platform .section-head { align-items: center; }
+.reply-post { padding: 12px 0; border-top: 1px solid var(--border); }
+.reply-post p { margin: 0; }
+.reply-post-text { font-weight: 600; overflow-wrap: anywhere; }
+.reply-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: .85rem; }
+.reply-head time { color: var(--muted); }
+.reply-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.reply-item { padding-left: 12px; border-left: 2px solid var(--border); }
+.reply-item.nested { margin-left: 20px; }
+.reply-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply-item > .btn { margin-top: 6px; }
+.reply-form { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .field.inline { flex-direction: row; align-items: center; gap: 8px; }
 .social-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); align-items: start; }
 .social-grid[aria-busy="true"] { opacity: .6; }
@@ -678,8 +693,8 @@ dialog.wide { width: min(760px, calc(100vw - 32px)); }
 }
 @media (max-width: 760px) {
   .topbar { flex-wrap: wrap; padding: 10px 16px 0; gap: 8px; }
-  .tabs { order: 3; width: 100%; margin: 0 -4px; }
-  .tab { flex: 1; padding: 10px 4px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+  .tabs { order: 3; width: 100%; margin: 0; overflow-x: auto; scrollbar-width: none; }
+  .tab { flex: 1 0 auto; padding: 10px 6px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
   .month-nav { justify-content: center; }
   .panel { padding: 12px 16px 32px; }
   .sidebar { grid-template-columns: 1fr; }
@@ -709,7 +724,7 @@ dialog.wide { width: min(760px, calc(100vw - 32px)); }
   .nav-avatar { width: 20px; height: 20px; }
   .profile-avatar { width: 44px; height: 44px; }
   .push-right { margin-left: 0; }
-  /* Six tabs fit a phone with the short label. */
+  /* Short label on a phone; the tab bar scrolls sideways if the tabs still do not fit. */
   .tab-long { display: none; }
   .tab-short { display: inline; }
   .persona-body { grid-template-columns: minmax(0, 1fr); }

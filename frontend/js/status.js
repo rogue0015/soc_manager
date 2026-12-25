@@ -13,9 +13,9 @@ const $ = (id) => document.getElementById(id);
 // Icons carry the meaning together with the text, never colour alone.
 const ICON = {
   published: '✓', test_post: '✓', signed_in: '✓', failed: '!', interrupted: '!', scheduled: '+', blog_planned: '+',
-  edited: '✎', deleted: '×', removed: '×', retried: '↻', blog_synced: '↓', started: '▸',
+  edited: '✎', deleted: '×', removed: '×', retried: '↻', replied: '↩', blog_synced: '↓', started: '▸',
 };
-const TONE = { published: 'ok', test_post: 'ok', signed_in: 'ok', failed: 'bad', interrupted: 'bad' };
+const TONE = { published: 'ok', test_post: 'ok', signed_in: 'ok', replied: 'ok', failed: 'bad', interrupted: 'bad' };
 
 function tile(label, value, sub, tone = '') {
   return h('div', { class: `tile ${tone}` },
